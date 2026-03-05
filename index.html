@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Okuma Takibi</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+font-family:-apple-system,BlinkMacSystemFont;
+background:#f2f2f7;
+margin:0;
+padding:20px;
+text-align:center;
+}
+
+h1{
+font-size:28px;
+margin-bottom:10px;
+}
+
+.card{
+background:white;
+padding:20px;
+border-radius:16px;
+margin:15px auto;
+max-width:420px;
+box-shadow:0 6px 16px rgba(0,0,0,0.08);
+}
+
+input{
+width:90%;
+padding:10px;
+margin:6px;
+border-radius:8px;
+border:1px solid #ddd;
+}
+
+button{
+background:#007AFF;
+color:white;
+border:none;
+border-radius:10px;
+padding:10px 20px;
+margin-top:5px;
+}
+
+.stat{
+font-size:18px;
+margin:6px;
+}
+
+.book{
+display:flex;
+align-items:center;
+background:white;
+margin:8px;
+padding:10px;
+border-radius:12px;
+}
+
+.book img{
+width:40px;
+height:60px;
+object-fit:cover;
+margin-right:10px;
+border-radius:4px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>📚 Okuma Takibi</h1>
+
+<div class="card">
+
+<input id="kitap" placeholder="Kitap adı">
+
+<input id="sayfa" type="number" placeholder="Okunan sayfa">
+
+<button onclick="ekle()">Kaydet</button>
+
+</div>
+
+<div class="card">
+
+<h3>🎯 Günlük Hedef</h3>
+
+<input id="hedefInput" type="number" placeholder="Sayfa hedefi">
+
+<button onclick="hedefKaydet()">Kaydet</button>
+
+</div>
+
+<div class="card">
+
+<div class="stat">Toplam Sayfa: <b id="toplam">0</b></div>
+<div class="stat">Bugün: <b id="bugun">0</b></div>
+<div class="stat">🔥 Streak: <b id="streak">0</b> gün</div>
+<div class="stat">🏆 Bu Ay: <b id="aylik">0</b></div>
+
+</div>
+
+<div class="card">
+<canvas id="grafik"></canvas>
+</div>
+
+<div id="liste"></div>
+
+<script>
+
+let veriler = JSON.parse(localStorage.getItem("okuma")) || [];
+let hedef = localStorage.getItem("hedef") || 0;
+
+function kaydet(){
+localStorage.setItem("okuma",JSON.stringify(veriler));
+}
+
+function hedefKaydet(){
+let h=document.getElementById("hedefInput").value;
+localStorage.setItem("hedef",h);
+}
+
+async function kapakGetir(kitap){
+
+try{
+
+let r=await fetch("https://www.googleapis.com/books/v1/volumes?q="+kitap);
+
+let j=await r.json();
+
+return j.items[0].volumeInfo.imageLinks.thumbnail;
+
+}catch{
+
+return "";
+
+}
+
+}
+
+async function ekle(){
+
+let kitap=document.getElementById("kitap").value;
+
+let sayfa=parseInt(document.getElementById("sayfa").value);
+
+if(!kitap || !sayfa) return;
+
+let kapak=await kapakGetir(kitap);
+
+veriler.push({
+
+kitap:kitap,
+
+sayfa:sayfa,
+
+kapak:kapak,
+
+tarih:new Date().toLocaleDateString()
+
+});
+
+kaydet();
+
+goster();
+
+}
+
+function streakHesapla(){
+
+let gunler=[...new Set(veriler.map(v=>v.tarih))];
+
+gunler.sort((a,b)=>new Date(b)-new Date(a));
+
+let streak=0;
+
+let kontrol=new Date();
+
+for(let g of gunler){
+
+let d=new Date(g);
+
+if(kontrol.toDateString()==d.toDateString()){
+
+streak++;
+
+kontrol.setDate(kontrol.getDate()-1);
+
+}else{
+
+break;
+
+}
+
+}
+
+return streak;
+
+}
+
+function goster(){
+
+let liste=document.getElementById("liste");
+
+liste.innerHTML="";
+
+let toplam=0;
+
+let bugun=0;
+
+let aylik=0;
+
+let bugunTarih=new Date().toLocaleDateString();
+
+let ay=new Date().getMonth();
+
+let gunGrafik={};
+
+veriler.forEach(v=>{
+
+toplam+=v.sayfa;
+
+let tarih=new Date(v.tarih);
+
+if(v.tarih==bugunTarih){
+
+bugun+=v.sayfa;
+
+}
+
+if(tarih.getMonth()==ay){
+
+aylik+=v.sayfa;
+
+}
+
+if(!gunGrafik[v.tarih]){
+
+gunGrafik[v.tarih]=0;
+
+}
+
+gunGrafik[v.tarih]+=v.sayfa;
+
+let div=document.createElement("div");
+
+div.className="book";
+
+div.innerHTML=`
+
+<img src="${v.kapak}">
+
+<div>
+
+${v.kitap}<br>
+
+${v.sayfa} sayfa
+
+</div>
+
+`;
+
+liste.appendChild(div);
+
+});
+
+document.getElementById("toplam").innerText=toplam;
+
+document.getElementById("bugun").innerText=bugun;
+
+document.getElementById("aylik").innerText=aylik;
+
+document.getElementById("streak").innerText=streakHesapla();
+
+grafik(gunGrafik);
+
+}
+
+function grafik(gunler){
+
+let ctx=document.getElementById("grafik");
+
+let labels=Object.keys(gunler);
+
+let data=Object.values(gunler);
+
+new Chart(ctx,{
+
+type:'bar',
+
+data:{
+
+labels:labels,
+
+datasets:[{
+
+label:'Okunan Sayfa',
+
+data:data
+
+}]
+
+}
+
+});
+
+}
+
+goster();
+
+</script>
+
+</body>
+</html>
